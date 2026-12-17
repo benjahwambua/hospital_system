@@ -759,6 +759,47 @@ body{background:#f3f6fb;color:#243247;font-family:Inter,Segoe UI,Arial,sans-seri
 .table td,.table th{vertical-align:middle}
 .pill{border-radius:20px;padding:5px 9px;background:#eaf4ff;color:#075b9d;font-size:11px;font-weight:800}
 @media(max-width:900px){.stores-wrap{padding:0}}
+
+/* Central Stores visual refinement — presentation only; all workflows and data remain unchanged. */
+.stores-wrap{max-width:1800px;padding:4px 0 42px;color:#243247}
+.stores-wrap .hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:center;min-height:190px;padding:30px 34px;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:linear-gradient(118deg,#092f68 0%,#075ca7 54%,#087f91 100%);box-shadow:0 14px 32px rgba(9,55,105,.16);margin:0 0 24px}
+.stores-wrap .hero:after{content:"";position:absolute;z-index:-1;width:300px;height:300px;right:5%;top:-175px;border:1px solid rgba(255,255,255,.14);border-radius:50%;box-shadow:0 0 0 34px rgba(255,255,255,.035),0 0 0 72px rgba(255,255,255,.025)}
+.stores-wrap .hero small{font-size:11px;letter-spacing:2px;color:#bceaff}
+.stores-wrap .hero h1{font-size:clamp(27px,2.2vw,36px);letter-spacing:-.7px;color:#fff}
+.stores-wrap .hero p{max-width:680px;color:rgba(255,255,255,.82);font-size:14px;line-height:1.65}
+.stores-wrap .panel,.stores-wrap .metric{border:1px solid #e5ebf3;border-radius:15px;background:#fff;box-shadow:0 5px 18px rgba(31,55,85,.055)}
+.stores-wrap .panel{margin-bottom:20px}
+.stores-wrap .panel-head{display:flex;align-items:center;gap:10px;min-height:54px;padding:14px 19px;background:linear-gradient(180deg,#fff,#fbfcfe);border-bottom:1px solid #edf1f6;color:#183b63;font-size:14px;font-weight:800}
+.stores-wrap .panel-body{padding:19px}
+.stores-wrap .metric{height:100%;padding:19px 21px;position:relative;overflow:hidden}
+.stores-wrap .metric:after{content:"";position:absolute;right:-22px;top:-28px;width:92px;height:92px;border-radius:50%;background:#eff6ff}
+.stores-wrap .metric .small{position:relative;z-index:1;font-size:11px!important;text-transform:uppercase;letter-spacing:.65px;font-weight:800;color:#708198!important}
+.stores-wrap .metric strong{position:relative;z-index:1;margin-top:7px;font-size:30px;line-height:1.2;color:#123e6b;font-weight:800}
+.stores-wrap .form-label{margin-bottom:6px;font-size:10px;letter-spacing:.75px;color:#64748b}
+.stores-wrap .form-control,.stores-wrap .form-select{min-height:40px;border:1px solid #dce4ee;border-radius:9px;background-color:#fff;color:#26384d;font-size:13px;box-shadow:none}
+.stores-wrap .form-control:focus,.stores-wrap .form-select:focus{border-color:#4b91d1;box-shadow:0 0 0 3px rgba(39,121,196,.12)}
+.stores-wrap .btn{border-radius:8px;font-weight:700}
+.stores-wrap .btn-sm{padding:7px 11px;font-size:12px}
+.stores-wrap .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:6px 10px;background:#edf5ff;color:#175b99;font-size:10px;font-weight:800;white-space:nowrap}
+.stores-wrap .table-responsive{border:1px solid #e9eef5;border-radius:11px}
+.stores-wrap .table{margin:0;font-size:12px;color:#34465b}
+.stores-wrap .table thead th{position:sticky;top:0;z-index:1;padding:12px 11px;background:#f3f7fc;color:#60738b;border-bottom:1px solid #e2e9f2;font-size:9px;letter-spacing:.7px;white-space:nowrap}
+.stores-wrap .table tbody td{padding:11px;border-bottom:1px solid #edf1f5;line-height:1.5}
+.stores-wrap .table tbody tr:last-child td{border-bottom:0}
+.stores-wrap .table tbody tr:hover{background:#f8fbff}
+.stores-wrap .table td strong{color:#243f5e}
+.stores-wrap #systemInventoryTable{min-width:1180px}
+.stores-wrap #systemInventoryTable td:nth-child(2) .pill{background:#eef4ff;color:#245a9b}
+.stores-wrap #systemInventoryTable tr[data-source="Central Stores"] td:nth-child(2) .pill{background:#e8f2ff;color:#1559a6}
+.stores-wrap #systemInventoryTable tr[data-source="Pharmacy"] td:nth-child(2) .pill{background:#e8f8f1;color:#14734b}
+.stores-wrap #systemInventoryTable tr[data-source="Laboratory"] td:nth-child(2) .pill{background:#fff4e5;color:#9a5b08}
+.stores-wrap .alert{border:0;border-radius:10px;padding:13px 16px;font-size:13px}
+.stores-wrap .text-secondary{color:#748398!important}
+.stores-wrap form .btn{min-height:36px}
+@media(min-width:1500px){.stores-wrap .panel-body{padding:22px}.stores-wrap .table{font-size:13px}.stores-wrap .table tbody td{padding:13px}.stores-wrap .hero{min-height:205px;padding:36px 40px}}
+@media(max-width:900px){.stores-wrap{padding-bottom:28px}.stores-wrap .hero{min-height:0;padding:24px 22px;border-radius:15px}.stores-wrap .panel-body{padding:14px}.stores-wrap .panel-head{padding:13px 14px}.stores-wrap .metric{padding:15px}.stores-wrap .metric strong{font-size:26px}}
+@media(max-width:575px){.stores-wrap .hero h1{font-size:25px}.stores-wrap .hero p{font-size:13px}.stores-wrap .panel-head{align-items:flex-start}.stores-wrap .panel-body{padding:11px}.stores-wrap .metric{min-height:88px}}
+
 </style>
 <?php include __DIR__.'/../includes/sidebar.php'; ?>
 <div class="stores-wrap"><section class="hero"><small>Inventory control</small><h1 class="h3 fw-bold mt-2 mb-2">Central Stores</h1><p class="mb-0">A single stock ledger for receipts, departmental requisitions and controlled issues.</p></section>
