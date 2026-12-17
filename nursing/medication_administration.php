@@ -104,7 +104,7 @@ include __DIR__ . '/../includes/sidebar.php';
  $doseTableCheck=$conn->query("SHOW TABLES LIKE 'prescription_dose_schedules'");
  $doseScheduleAvailable=$doseTableCheck && $doseTableCheck->num_rows>0;
  if($doseScheduleAvailable):
-   $due=$conn->prepare("SELECT ds.id AS schedule_id,ds.scheduled_at,pr.id AS prescription_id,pr.frequency,s.drug_name,q.id AS queue_id
+   $due=$conn->prepare("SELECT DISTINCT ds.id AS schedule_id,ds.scheduled_at,pr.id AS prescription_id,pr.frequency,s.drug_name
      FROM prescription_dose_schedules ds
      JOIN prescriptions pr ON pr.id=ds.prescription_id AND pr.patient_id=ds.patient_id
      JOIN pharmacy_queue q ON q.prescription_id=pr.id AND q.patient_id=ds.patient_id AND q.medicine_id=pr.medicine_id AND q.status='completed'
