@@ -11,7 +11,20 @@ if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_byt
 $csrf = $_SESSION['csrf_token'];
 $message = '';
 $nursingStaff = [];
-$staffResult = $conn->query("SELECT id,full_name,role FROM users WHERE LOWER(role) IN ('nurse','doctor','admin') ORDER BY full_name");
+$rosterIntegrationAvailable = false;
+$hrStaffTable = $conn->query("SHOW TABLES LIKE 'hr_staff'");
+$hrRosterTable = $conn->query("SHOW TABLES LIKE 'hr_staff_roster'");
+$rosterIntegrationAvailable = $hrStaffTable && $hrStaffTable->num_rows > 0 && $hrRosterTable && $hrRosterTable->num_rows > 0;
+if ($rosterIntegrationAvailable) {
+    $staffResult = $conn->query("SELECT u.id,u.full_name,u.role,hs.department,hs.job_title
+        FROM users u
+        JOIN hr_staff hs ON hs.linked_user_id=u.id AND hs.status='Active'
+        WHERE LOWER(u.role) IN ('nurse','doctor','admin')
+        ORDER BY hs.department, u.full_name");
+} else {
+    $staffResult = $conn->query("SELECT id,full_name,role,NULL AS department,NULL AS job_title
+        FROM users WHERE LOWER(role) IN ('nurse','doctor','admin') ORDER BY full_name");
+}
 if ($staffResult) while ($staffRow = $staffResult->fetch_assoc()) $nursingStaff[] = $staffRow;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -131,7 +144,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($parsedDue) $dueAt = $parsedDue->format('Y-m-d H:i:s');
             }
             $assigneeValid = $assignedTo === 0;
-            if ($assignedTo > 0) {
+            if ($assignedTo > 0 && $rosterIntegrationAvailable) {
+                $assignmentAt = $dueAt ?? date('Y-m-d H:i:s');
+                $assigneeCheck = $conn->prepare("SELECT u.id
+                    FROM users u
+                    JOIN hr_staff hs ON hs.linked_user_id=u.id AND hs.status='Active'
+                    JOIN hr_staff_roster r ON r.staff_id=hs.id
+                    WHERE u.id=? AND LOWER(u.role) IN ('nurse','doctor','admin')
+                      AND r.status IN ('Scheduled','Confirmed')
+                      AND r.start_at <= ? AND r.end_at > ?
+                    LIMIT 1");
+                if ($assigneeCheck) {
+                    $assigneeCheck->bind_param('iss', $assignedTo, $assignmentAt, $assignmentAt);
+                    $assigneeCheck->execute();
+                    $assigneeValid = (bool)$assigneeCheck->get_result()->fetch_assoc();
+                    $assigneeCheck->close();
+                }
+            } elseif ($assignedTo > 0) {
                 $assigneeCheck = $conn->prepare("SELECT id FROM users WHERE id=? AND LOWER(role) IN ('nurse','doctor','admin') LIMIT 1");
                 if ($assigneeCheck) {
                     $assigneeCheck->bind_param('i', $assignedTo);
@@ -141,7 +170,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             if ($title === '' || !in_array($priority, $allowedPriorities, true) || ($dueRaw !== '' && $dueAt === null) || !$assigneeValid) {
-                $message = '<div class="alert alert-danger">Enter a task title, valid priority/due time and a valid nursing staff assignee.</div>';
+                $message = $rosterIntegrationAvailable && $assignedTo > 0
+                    ? '<div class="alert alert-danger">The selected employee must have an active, confirmed or scheduled HR shift covering the task due time.</div>'
+                    : '<div class="alert alert-danger">Enter a task title, valid priority/due time and a valid nursing staff assignee.</div>';
             } else {
                 $s = $conn->prepare("INSERT INTO nursing_tasks(admission_id,patient_id,task_title,task_details,priority,due_at,assigned_to,created_by) VALUES(?,?,?,?,?,?,NULLIF(?,0),?)");
                 if ($s) {
@@ -325,7 +356,7 @@ include __DIR__ . '/../includes/sidebar.php';
               <div class="form-group col-md-3"><label>Priority</label><select name="priority" class="form-control"><option>Routine</option><option>High</option><option>Urgent</option></select></div>
               <div class="form-group col-md-3"><label>Due</label><input type="datetime-local" name="due_at" class="form-control"></div>
             </div>
-            <div class="form-group"><label>Assign To</label><select name="assigned_to" class="form-control"><option value="0">Unassigned</option><?php foreach($nursingStaff as $staff): ?><option value="<?=(int)$staff['id']?>"><?=htmlspecialchars($staff['full_name'])?> · <?=htmlspecialchars($staff['role'])?></option><?php endforeach; ?></select><small class="text-muted">Eligible accounts: nurse, doctor or admin. Staff master/roster integration remains future work.</small></div>
+            <div class="form-group"><label>Assign To</label><select name="assigned_to" class="form-control"><option value="0">Unassigned</option><?php foreach($nursingStaff as $staff): ?><option value="<?=(int)$staff['id']?>"><?=htmlspecialchars($staff['full_name'])?> · <?=htmlspecialchars($staff['role'])?><?=!empty($staff['department'])?' · '.htmlspecialchars($staff['department']):''?><?=!empty($staff['job_title'])?' · '.htmlspecialchars($staff['job_title']):''?></option><?php endforeach; ?></select><small class="text-muted"><?= $rosterIntegrationAvailable ? 'Linked active HR employees only. Assigned staff must have a Scheduled or Confirmed roster shift covering the task due time (or the current time when no due time is entered).' : 'Eligible login accounts: nurse, doctor or admin. HR roster integration becomes active after the HR staff master and staff rostering migrations are applied.' ?></small></div>
             <div class="form-group"><label>Instructions</label><textarea name="task_details" class="form-control" rows="2"></textarea></div>
             <button class="btn btn-primary"><i class="fas fa-plus mr-1"></i>Assign Task</button>
           </form>
