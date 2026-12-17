@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../includes/session.php';
 require_once __DIR__ . '/../helpers/billing.php';
+require_once __DIR__ . '/../helpers/prescription_dose_schedule.php';
 require_once __DIR__ . '/../config/mpesa.php';
 require_login();
 
@@ -224,6 +225,7 @@ if ($patient_id <= 0) {
         $stmt->execute();
         $prescription_id = $stmt->insert_id;
         $stmt->close();
+        hms_save_prescription_dose_schedule($conn, (int)$prescription_id, (int)$patient_id, $_POST['dose_schedule'] ?? [], (int)($_SESSION['user_id'] ?? 0));
 
         // Send every new prescription directly to the Pharmacy Dispensing Queue.
         // Pharmacy will deduct stock only when the item is actually dispensed.
@@ -1473,6 +1475,11 @@ function clearForm() {
                 </div>
                 <button type="submit" name="add_prescription_stock" style="background:#2ecc71; color:white; border:none; border-radius:5px; margin-top:22px; cursor:pointer;">Prescribe</button>
             </div>
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid #dbe3ec;">
+                <label class="info-label">Explicit dose schedule (optional)</label>
+                <div id="patientDoseScheduleRows"><div class="dose-time-row" style="display:flex;gap:8px;margin-bottom:8px;"><input type="datetime-local" name="dose_schedule[]" style="padding:9px;border:1px solid #dbe3ec;border-radius:5px;"><button type="button" onclick="addPatientDoseTime()" style="border:1px solid #cbd5e1;background:#fff;border-radius:5px;padding:6px 10px;">+ Add time</button></div></div>
+                <small style="color:#667085;">Enter each prescribed administration date/time exactly as ordered. Leave blank if no explicit schedule was prescribed; frequency instructions are not converted automatically.</small>
+            </div>
         </form>
 
         <h3>Medication History</h3>
@@ -1768,6 +1775,14 @@ function clearForm() {
 
 <script>
 function printServiceList() { window.print(); }
+function addPatientDoseTime() {
+    var container = document.getElementById('patientDoseScheduleRows');
+    var row = document.createElement('div');
+    row.className = 'dose-time-row';
+    row.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;';
+    row.innerHTML = '<input type="datetime-local" name="dose_schedule[]" style="padding:9px;border:1px solid #dbe3ec;border-radius:5px;"><button type="button" onclick="this.parentNode.remove()" style="border:1px solid #f1c0c0;background:#fff;border-radius:5px;padding:6px 10px;color:#b42318;">Remove</button>';
+    container.appendChild(row);
+}
 
 function showTab(tabId) {
     document.querySelectorAll('.card').forEach(c => c.style.display = 'none');
