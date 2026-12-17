@@ -149,6 +149,20 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['place_order'])) {
                 $medicineId=(int)($_POST['medicine_id'] ?? 0);
                 $quantity=max(1,(int)($_POST['quantity'] ?? 1));
                 $notes=trim($_POST['order_notes'] ?? '');
+                $doseScheduleTimes=[];
+                foreach ((array)($_POST['dose_schedule'] ?? []) as $rawDoseTime) {
+                    $rawDoseTime=trim((string)$rawDoseTime);
+                    if ($rawDoseTime==='') continue;
+                    $doseDate=DateTime::createFromFormat('!Y-m-d\\TH:i',$rawDoseTime);
+                    $doseErrors=DateTime::getLastErrors();
+                    if (!$doseDate || ($doseErrors && ($doseErrors['warning_count']>0 || $doseErrors['error_count']>0)) || $doseDate->format('Y-m-d\\TH:i')!==$rawDoseTime) {
+                        throw new Exception('Enter valid date and time values for every scheduled dose.');
+                    }
+                    $doseScheduleTimes[]=$doseDate->format('Y-m-d H:i:s');
+                }
+                if (count($doseScheduleTimes)!==count(array_unique($doseScheduleTimes))) {
+                    throw new Exception('A scheduled dose time has been entered more than once.');
+                }
                 $s=$conn->prepare("SELECT id,drug_name,selling_price,quantity FROM pharmacy_stock WHERE id=? LIMIT 1");
                 $s->bind_param('i',$medicineId); $s->execute(); $medicine=$s->get_result()->fetch_assoc(); $s->close();
                 if (!$medicine) throw new Exception('Select a valid medicine.');
@@ -183,6 +197,20 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['place_order'])) {
                 }
                 if (!$rx->execute()) throw new Exception($rx->error);
                 $prescriptionId=(int)$rx->insert_id; $rx->close();
+                if ($doseScheduleTimes) {
+                    $scheduleInsert=$conn->prepare("INSERT INTO prescription_dose_schedules (prescription_id,patient_id,scheduled_at,created_by) VALUES (?,?,?,?)");
+                    if (!$scheduleInsert) throw new Exception('Dose schedule storage is unavailable. Apply the prescription dose schedule migration before scheduling doses.');
+                    $scheduleUserId=(int)($_SESSION['user_id'] ?? 0);
+                    foreach ($doseScheduleTimes as $doseTime) {
+                        $scheduleInsert->bind_param('iisi',$prescriptionId,$patientId,$doseTime,$scheduleUserId);
+                        if (!$scheduleInsert->execute()) {
+                            $scheduleError=$scheduleInsert->error;
+                            $scheduleInsert->close();
+                            throw new Exception('Unable to save the prescribed dose schedule: '.$scheduleError);
+                        }
+                    }
+                    $scheduleInsert->close();
+                }
                 $q=$conn->query("SHOW TABLES LIKE 'pharmacy_queue'");
                 if (!$q || $q->num_rows === 0) {
                     throw new Exception('Pharmacy queue is not available. Run the clinical care migration before placing pharmacy orders.');
@@ -280,6 +308,7 @@ include __DIR__.'/../includes/header.php'; include __DIR__.'/../includes/sidebar
 <div class="col-md-5 mb-3" id="medicineBox" style="display:none"><label>Medicine</label><select name="medicine_id" class="form-control"><option value="">Select...</option><?php if($meds): while($m=$meds->fetch_assoc()): ?><option value="<?=$m['id']?>"><?=htmlspecialchars($m['drug_name'])?> — KES <?=number_format($m['selling_price'],2)?> · Stock <?=$m['quantity']?></option><?php endwhile; endif; ?></select></div>
 <div class="col-md-2 mb-3"><label>Qty</label><input type="number" name="quantity" value="1" min="1" class="form-control"></div>
 <div class="col-md-10 mb-3"><label>Dosage / Instructions / Notes</label><input type="text" name="order_notes" class="form-control" placeholder="e.g. 1 tablet 3 times daily for 5 days"></div>
+<div class="col-12 mb-3" id="doseScheduleBox" style="display:none"><div class="d-flex justify-content-between align-items-center mb-2"><label class="mb-0">Explicit administration times (optional)</label><button type="button" class="btn btn-sm btn-outline-primary" onclick="addDoseTime()">+ Add dose time</button></div><div id="doseScheduleRows"><div class="dose-time-row mb-2"><input type="datetime-local" name="dose_schedule[]" class="form-control" aria-label="Scheduled dose time"></div></div><small class="text-muted">Enter each prescribed administration date and time exactly as authorized by the prescriber. These entries create the Nursing due-dose queue; the system will not infer times from free-text frequency.</small></div>
 <div class="col-md-2 mb-3"><button name="place_order" class="btn btn-success btn-block">Place Order</button></div>
 </form>
 </div></div>
@@ -288,6 +317,8 @@ include __DIR__.'/../includes/header.php'; include __DIR__.'/../includes/sidebar
 <a class="btn btn-outline-primary mt-3" href="../patients/patient_dashboard.php?id=<?=$patientId?>&tab=clinical">Back to Clinical Care</a>
 </div></div>
 <script>
-function toggleOrder(){var t=document.getElementById('orderType').value;document.getElementById('serviceBox').style.display=t==='pharmacy'?'none':'block';document.getElementById('medicineBox').style.display=t==='pharmacy'?'block':'none';}
+function toggleOrder(){var t=document.getElementById('orderType').value;document.getElementById('serviceBox').style.display=t==='pharmacy'?'none':'block';document.getElementById('medicineBox').style.display=t==='pharmacy'?'block':'none';document.getElementById('doseScheduleBox').style.display=t==='pharmacy'?'block':'none';}
+function addDoseTime(){var row=document.createElement('div');row.className='dose-time-row mb-2 d-flex';row.innerHTML='<input type="datetime-local" name="dose_schedule[]" class="form-control" aria-label="Scheduled dose time"><button type="button" class="btn btn-outline-danger ml-2" onclick="this.parentNode.remove()">Remove</button>';document.getElementById('doseScheduleRows').appendChild(row);}
+document.addEventListener('DOMContentLoaded',toggleOrder);
 </script>
 <?php include __DIR__.'/../includes/footer.php'; ?>
