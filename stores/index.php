@@ -572,12 +572,16 @@ $hasPharmacyStock = $tablesCheck && $tablesCheck->num_rows > 0;
 $tablesCheck = $conn->query("SHOW TABLES LIKE 'lab_inventory'");
 $hasLabInventory = $tablesCheck && $tablesCheck->num_rows > 0;
 $systemInventorySql = "
-    SELECT 'Central Stores' AS source, i.item_code AS code, i.item_name AS item_name,
-           COALESCE(i.category,'General') AS category, i.unit AS unit,
+    SELECT
+           CONVERT('Central Stores' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS source,
+           CONVERT(i.item_code USING utf8mb4) COLLATE utf8mb4_unicode_ci AS code,
+           CONVERT(i.item_name USING utf8mb4) COLLATE utf8mb4_unicode_ci AS item_name,
+           CONVERT(COALESCE(i.category,'General') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,
+           CONVERT(i.unit USING utf8mb4) COLLATE utf8mb4_unicode_ci AS unit,
            NULL AS supplier, NULL AS buying_price, NULL AS selling_price,
            COALESCE(SUM(CASE WHEN m.movement_type IN ('Opening','Receipt','Transfer In','Return','Adjustment In') THEN m.quantity ELSE -m.quantity END),0) AS quantity,
            i.reorder_level AS reorder_level,
-           GROUP_CONCAT(DISTINCT NULLIF(m.batch_number,'') ORDER BY m.batch_number SEPARATOR ', ') AS batches,
+           CONVERT(GROUP_CONCAT(DISTINCT NULLIF(m.batch_number,'') ORDER BY m.batch_number SEPARATOR ', ') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS batches,
            MAX(m.expiry_date) AS expiry_date, i.active AS active
     FROM stores_items i
     LEFT JOIN stores_locations main_location ON main_location.location_code='MAIN'
@@ -586,16 +590,29 @@ $systemInventorySql = "
 ";
 $systemInventoryParts = [$systemInventorySql];
 if ($hasPharmacyStock) {
-    $systemInventoryParts[] = "SELECT 'Pharmacy' AS source, CONCAT('PH-',p.id) AS code, p.drug_name AS item_name,
-        'Medicine' AS category, p.unit AS unit, p.supplier AS supplier, p.buying_price AS buying_price,
-        p.selling_price AS selling_price, p.quantity AS quantity, 15 AS reorder_level,
-        p.batch_no AS batches, p.expiry_date AS expiry_date, 1 AS active FROM pharmacy_stock p";
+    $systemInventoryParts[] = "SELECT
+        CONVERT('Pharmacy' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS source,
+        CONVERT(CONCAT('PH-',p.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS code,
+        CONVERT(p.drug_name USING utf8mb4) COLLATE utf8mb4_unicode_ci AS item_name,
+        CONVERT('Medicine' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,
+        CONVERT(p.unit USING utf8mb4) COLLATE utf8mb4_unicode_ci AS unit,
+        CONVERT(p.supplier USING utf8mb4) COLLATE utf8mb4_unicode_ci AS supplier,
+        p.buying_price AS buying_price, p.selling_price AS selling_price,
+        p.quantity AS quantity, 15 AS reorder_level,
+        CONVERT(p.batch_no USING utf8mb4) COLLATE utf8mb4_unicode_ci AS batches,
+        p.expiry_date AS expiry_date, 1 AS active FROM pharmacy_stock p";
 }
 if ($hasLabInventory) {
-    $systemInventoryParts[] = "SELECT 'Laboratory' AS source, CONCAT('LAB-',l.id) AS code, l.item_name AS item_name,
-        COALESCE(l.category,'Laboratory Consumable') AS category, l.unit AS unit,
+    $systemInventoryParts[] = "SELECT
+        CONVERT('Laboratory' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS source,
+        CONVERT(CONCAT('LAB-',l.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS code,
+        CONVERT(l.item_name USING utf8mb4) COLLATE utf8mb4_unicode_ci AS item_name,
+        CONVERT(COALESCE(l.category,'Laboratory Consumable') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,
+        CONVERT(l.unit USING utf8mb4) COLLATE utf8mb4_unicode_ci AS unit,
         NULL AS supplier, NULL AS buying_price, NULL AS selling_price, l.quantity AS quantity,
-        l.reorder_level AS reorder_level, l.batch_no AS batches, l.expiry_date AS expiry_date, 1 AS active
+        l.reorder_level AS reorder_level,
+        CONVERT(l.batch_no USING utf8mb4) COLLATE utf8mb4_unicode_ci AS batches,
+        l.expiry_date AS expiry_date, 1 AS active
         FROM lab_inventory l WHERE l.status='active'";
 }
 $systemInventoryError = false;
