@@ -571,13 +571,22 @@ $tablesCheck = $conn->query("SHOW TABLES LIKE 'pharmacy_stock'");
 $hasPharmacyStock = $tablesCheck && $tablesCheck->num_rows > 0;
 $tablesCheck = $conn->query("SHOW TABLES LIKE 'lab_inventory'");
 $hasLabInventory = $tablesCheck && $tablesCheck->num_rows > 0;
+// Normalize text columns across the separate ledgers before UNION ALL.
+// This avoids MySQL error 1271 when tables use different legacy collations.
+$inventoryText = static function (string $expression): string {
+    return "CONVERT(($expression) USING utf8mb4) COLLATE utf8mb4_unicode_ci";
+};
 $systemInventorySql = "
-    SELECT 'Central Stores' AS source, i.item_code AS code, i.item_name AS item_name,
-           COALESCE(i.category,'General') AS category, i.unit AS unit,
-           NULL AS supplier, NULL AS buying_price, NULL AS selling_price,
+    SELECT " . $inventoryText("'Central Stores'") . " AS source,
+           " . $inventoryText("i.item_code") . " AS code,
+           " . $inventoryText("i.item_name") . " AS item_name,
+           " . $inventoryText("COALESCE(i.category,'General')") . " AS category,
+           " . $inventoryText("i.unit") . " AS unit,
+           CAST(NULL AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS supplier,
+           CAST(NULL AS DECIMAL(12,2)) AS buying_price, CAST(NULL AS DECIMAL(12,2)) AS selling_price,
            COALESCE(SUM(CASE WHEN m.movement_type IN ('Opening','Receipt','Transfer In','Return','Adjustment In') THEN m.quantity ELSE -m.quantity END),0) AS quantity,
            i.reorder_level AS reorder_level,
-           GROUP_CONCAT(DISTINCT NULLIF(m.batch_number,'') ORDER BY m.batch_number SEPARATOR ', ') AS batches,
+           " . $inventoryText("GROUP_CONCAT(DISTINCT NULLIF(m.batch_number,'') ORDER BY m.batch_number SEPARATOR ', ')") . " AS batches,
            MAX(m.expiry_date) AS expiry_date, i.active AS active
     FROM stores_items i
     LEFT JOIN stores_locations main_location ON main_location.location_code='MAIN'
@@ -586,16 +595,28 @@ $systemInventorySql = "
 ";
 $systemInventoryParts = [$systemInventorySql];
 if ($hasPharmacyStock) {
-    $systemInventoryParts[] = "SELECT 'Pharmacy' AS source, CONCAT('PH-',p.id) AS code, p.drug_name AS item_name,
-        'Medicine' AS category, p.unit AS unit, p.supplier AS supplier, p.buying_price AS buying_price,
-        p.selling_price AS selling_price, p.quantity AS quantity, 15 AS reorder_level,
-        p.batch_no AS batches, p.expiry_date AS expiry_date, 1 AS active FROM pharmacy_stock p";
+    $systemInventoryParts[] = "SELECT " . $inventoryText("'Pharmacy'") . " AS source,
+        " . $inventoryText("CONCAT('PH-',p.id)") . " AS code,
+        " . $inventoryText("p.drug_name") . " AS item_name,
+        " . $inventoryText("'Medicine'") . " AS category,
+        " . $inventoryText("p.unit") . " AS unit,
+        " . $inventoryText("p.supplier") . " AS supplier,
+        p.buying_price AS buying_price, p.selling_price AS selling_price,
+        p.quantity AS quantity, 15 AS reorder_level,
+        " . $inventoryText("p.batch_no") . " AS batches,
+        p.expiry_date AS expiry_date, 1 AS active FROM pharmacy_stock p";
 }
 if ($hasLabInventory) {
-    $systemInventoryParts[] = "SELECT 'Laboratory' AS source, CONCAT('LAB-',l.id) AS code, l.item_name AS item_name,
-        COALESCE(l.category,'Laboratory Consumable') AS category, l.unit AS unit,
-        NULL AS supplier, NULL AS buying_price, NULL AS selling_price, l.quantity AS quantity,
-        l.reorder_level AS reorder_level, l.batch_no AS batches, l.expiry_date AS expiry_date, 1 AS active
+    $systemInventoryParts[] = "SELECT " . $inventoryText("'Laboratory'") . " AS source,
+        " . $inventoryText("CONCAT('LAB-',l.id)") . " AS code,
+        " . $inventoryText("l.item_name") . " AS item_name,
+        " . $inventoryText("COALESCE(l.category,'Laboratory Consumable')") . " AS category,
+        " . $inventoryText("l.unit") . " AS unit,
+        CAST(NULL AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS supplier,
+        CAST(NULL AS DECIMAL(12,2)) AS buying_price, CAST(NULL AS DECIMAL(12,2)) AS selling_price,
+        l.quantity AS quantity, l.reorder_level AS reorder_level,
+        " . $inventoryText("l.batch_no") . " AS batches,
+        l.expiry_date AS expiry_date, 1 AS active
         FROM lab_inventory l WHERE l.status='active'";
 }
 $systemInventoryError = false;
@@ -758,7 +779,44 @@ body{background:#f3f6fb;color:#243247;font-family:Inter,Segoe UI,Arial,sans-seri
 .table th{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:#68768a;background:#f8fafc}
 .table td,.table th{vertical-align:middle}
 .pill{border-radius:20px;padding:5px 9px;background:#eaf4ff;color:#075b9d;font-size:11px;font-weight:800}
-@media(max-width:900px){.stores-wrap{padding:0}}
+
+/* Hospital Command Centre visual standard — presentation only. */
+body{background:#f4f7fb;color:#24344d;font-family:Inter,Segoe UI,Arial,sans-serif}
+.stores-wrap{width:100%;max-width:1550px;margin:0 auto;padding:26px 24px 48px}
+.stores-wrap .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#0b3d91 0%,#1261c9 55%,#13a8b8 100%);border:0;border-radius:22px;padding:34px 38px;margin-bottom:22px;box-shadow:0 16px 38px rgba(16,77,153,.18)}
+.stores-wrap .hero:before,.stores-wrap .hero:after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none}
+.stores-wrap .hero:before{width:240px;height:240px;right:-70px;top:-105px}
+.stores-wrap .hero:after{width:155px;height:155px;right:145px;bottom:-105px}
+.stores-wrap .hero>*{position:relative;z-index:1}
+.stores-wrap .hero small{font-size:11px;letter-spacing:2px;color:#c5eaff}
+.stores-wrap .hero h1{font-size:clamp(27px,2.2vw,34px);line-height:1.15;letter-spacing:-.6px}
+.stores-wrap .hero p{font-size:14px;color:rgba(255,255,255,.84)}
+.stores-wrap .panel,.stores-wrap .metric{background:#fff;border:1px solid #e7ebf2;border-radius:16px;box-shadow:0 4px 16px rgba(31,45,61,.045)}
+.stores-wrap .panel{margin-bottom:18px}
+.stores-wrap .panel-head{min-height:56px;padding:17px 20px;border-bottom:1px solid #edf0f5;color:#25324a;font-size:14px;font-weight:800}
+.stores-wrap .panel-body{padding:20px}
+.stores-wrap .metric{padding:19px 20px;transition:box-shadow .18s ease,transform .18s ease}
+.stores-wrap .metric:hover{transform:translateY(-2px);box-shadow:0 9px 22px rgba(31,45,61,.08)}
+.stores-wrap .metric strong{margin-top:5px;font-size:28px;line-height:1.2;color:#24344d}
+.stores-wrap .form-label{font-size:10px;letter-spacing:.7px;color:#667085}
+.stores-wrap .form-control,.stores-wrap .form-select{min-height:39px;border-color:#dfe6ef;border-radius:9px;font-size:13px;color:#344054;box-shadow:none}
+.stores-wrap .form-control:focus,.stores-wrap .form-select:focus{border-color:#6aa6e8;box-shadow:0 0 0 3px rgba(18,97,201,.1)}
+.stores-wrap .btn{border-radius:8px;font-weight:700}
+.stores-wrap .btn-primary{background:#1261c9;border-color:#1261c9}
+.stores-wrap .btn-primary:hover{background:#0b4fa9;border-color:#0b4fa9}
+.stores-wrap .pill{display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:5px 10px;background:#edf4ff;color:#1261c9;font-size:10px;font-weight:800;white-space:nowrap}
+.stores-wrap .table-responsive{border-radius:10px}
+.stores-wrap .table{margin-bottom:0;color:#344054;font-size:12px}
+.stores-wrap .table th{padding:11px 10px;background:#f7f9fc;border-bottom:1px solid #e8edf4;color:#667085;font-size:9px;letter-spacing:.65px;white-space:nowrap}
+.stores-wrap .table td{padding:10px; border-color:#edf0f5}
+.stores-wrap .table tbody tr:hover{background:#f8fbff}
+.stores-wrap #systemInventoryTable{min-width:1120px}
+.stores-wrap #systemInventorySearch{min-width:240px}
+.stores-wrap .alert{border-radius:11px}
+@media(max-width:900px){.stores-wrap{padding:20px 16px 36px}.stores-wrap .hero{padding:27px 25px}.stores-wrap .panel-body{padding:16px}}
+@media(max-width:600px){.stores-wrap{padding:16px 11px 28px}.stores-wrap .hero{padding:24px 20px;border-radius:17px}.stores-wrap .panel-head{padding:14px 15px}.stores-wrap .panel-body{padding:14px}.stores-wrap .metric{padding:16px}}
+
+@media(max-width:900px){.stores-wrap{padding:20px 16px 36px}}
 </style>
 <?php include __DIR__.'/../includes/sidebar.php'; ?>
 <div class="stores-wrap"><section class="hero"><small>Inventory control</small><h1 class="h3 fw-bold mt-2 mb-2">Central Stores</h1><p class="mb-0">A single stock ledger for receipts, departmental requisitions and controlled issues.</p></section>
