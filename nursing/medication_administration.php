@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['save_mar'])) {
       elseif (!in_array($status,$allowed,true) || ($status==='Given' && ($dose==='' || $route===''))) $message='<div class="alert alert-danger">Choose a valid outcome. Dose and route are required when recording a dose as given.</div>';
     }
     if($message===''){
-      $s=$conn->prepare("SELECT q.id,q.patient_id,q.prescription_id,q.medicine_id,q.quantity,s.drug_name,pr.frequency FROM pharmacy_queue q JOIN pharmacy_stock s ON s.id=q.medicine_id JOIN prescriptions pr ON pr.id=q.prescription_id WHERE q.id=? AND q.patient_id=? AND q.status='completed' LIMIT 1");
+      $s=$conn->prepare("SELECT q.id,q.patient_id,q.prescription_id,q.medicine_id,q.quantity,s.drug_name,pr.frequency FROM pharmacy_queue q JOIN pharmacy_stock s ON s.id=q.medicine_id JOIN prescriptions pr ON pr.id=q.prescription_id WHERE q.id=? AND q.patient_id=? AND pr.patient_id=q.patient_id AND (pr.medicine_id IS NULL OR pr.medicine_id=q.medicine_id) AND q.status='completed' LIMIT 1");
       if($s){$s->bind_param('ii',$queueId,$admission['patient_id']);$s->execute();$med=$s->get_result()->fetch_assoc();$s->close();} else $med=null;
       if(!$med) $message='<div class="alert alert-danger">Medication must match this patient’s existing prescription and a completed pharmacy dispense.</div>';
       elseif($scheduledAt!==null){
