@@ -571,17 +571,22 @@ $tablesCheck = $conn->query("SHOW TABLES LIKE 'pharmacy_stock'");
 $hasPharmacyStock = $tablesCheck && $tablesCheck->num_rows > 0;
 $tablesCheck = $conn->query("SHOW TABLES LIKE 'lab_inventory'");
 $hasLabInventory = $tablesCheck && $tablesCheck->num_rows > 0;
+// Normalize text columns across the separate ledgers before UNION ALL.
+// This avoids MySQL error 1271 when tables use different legacy collations.
+$inventoryText = static function (string $expression): string {
+    return "CONVERT(($expression) USING utf8mb4) COLLATE utf8mb4_unicode_ci";
+};
 $systemInventorySql = "
-    SELECT
-           CONVERT('Central Stores' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS source,
-           CONVERT(i.item_code USING utf8mb4) COLLATE utf8mb4_unicode_ci AS code,
-           CONVERT(i.item_name USING utf8mb4) COLLATE utf8mb4_unicode_ci AS item_name,
-           CONVERT(COALESCE(i.category,'General') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,
-           CONVERT(i.unit USING utf8mb4) COLLATE utf8mb4_unicode_ci AS unit,
-           NULL AS supplier, NULL AS buying_price, NULL AS selling_price,
+    SELECT " . $inventoryText("'Central Stores'") . " AS source,
+           " . $inventoryText("i.item_code") . " AS code,
+           " . $inventoryText("i.item_name") . " AS item_name,
+           " . $inventoryText("COALESCE(i.category,'General')") . " AS category,
+           " . $inventoryText("i.unit") . " AS unit,
+           CAST(NULL AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS supplier,
+           CAST(NULL AS DECIMAL(12,2)) AS buying_price, CAST(NULL AS DECIMAL(12,2)) AS selling_price,
            COALESCE(SUM(CASE WHEN m.movement_type IN ('Opening','Receipt','Transfer In','Return','Adjustment In') THEN m.quantity ELSE -m.quantity END),0) AS quantity,
            i.reorder_level AS reorder_level,
-           CONVERT(GROUP_CONCAT(DISTINCT NULLIF(m.batch_number,'') ORDER BY m.batch_number SEPARATOR ', ') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS batches,
+           " . $inventoryText("GROUP_CONCAT(DISTINCT NULLIF(m.batch_number,'') ORDER BY m.batch_number SEPARATOR ', ')") . " AS batches,
            MAX(m.expiry_date) AS expiry_date, i.active AS active
     FROM stores_items i
     LEFT JOIN stores_locations main_location ON main_location.location_code='MAIN'
@@ -590,28 +595,27 @@ $systemInventorySql = "
 ";
 $systemInventoryParts = [$systemInventorySql];
 if ($hasPharmacyStock) {
-    $systemInventoryParts[] = "SELECT
-        CONVERT('Pharmacy' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS source,
-        CONVERT(CONCAT('PH-',p.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS code,
-        CONVERT(p.drug_name USING utf8mb4) COLLATE utf8mb4_unicode_ci AS item_name,
-        CONVERT('Medicine' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,
-        CONVERT(p.unit USING utf8mb4) COLLATE utf8mb4_unicode_ci AS unit,
-        CONVERT(p.supplier USING utf8mb4) COLLATE utf8mb4_unicode_ci AS supplier,
+    $systemInventoryParts[] = "SELECT " . $inventoryText("'Pharmacy'") . " AS source,
+        " . $inventoryText("CONCAT('PH-',p.id)") . " AS code,
+        " . $inventoryText("p.drug_name") . " AS item_name,
+        " . $inventoryText("'Medicine'") . " AS category,
+        " . $inventoryText("p.unit") . " AS unit,
+        " . $inventoryText("p.supplier") . " AS supplier,
         p.buying_price AS buying_price, p.selling_price AS selling_price,
         p.quantity AS quantity, 15 AS reorder_level,
-        CONVERT(p.batch_no USING utf8mb4) COLLATE utf8mb4_unicode_ci AS batches,
+        " . $inventoryText("p.batch_no") . " AS batches,
         p.expiry_date AS expiry_date, 1 AS active FROM pharmacy_stock p";
 }
 if ($hasLabInventory) {
-    $systemInventoryParts[] = "SELECT
-        CONVERT('Laboratory' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS source,
-        CONVERT(CONCAT('LAB-',l.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS code,
-        CONVERT(l.item_name USING utf8mb4) COLLATE utf8mb4_unicode_ci AS item_name,
-        CONVERT(COALESCE(l.category,'Laboratory Consumable') USING utf8mb4) COLLATE utf8mb4_unicode_ci AS category,
-        CONVERT(l.unit USING utf8mb4) COLLATE utf8mb4_unicode_ci AS unit,
-        NULL AS supplier, NULL AS buying_price, NULL AS selling_price, l.quantity AS quantity,
-        l.reorder_level AS reorder_level,
-        CONVERT(l.batch_no USING utf8mb4) COLLATE utf8mb4_unicode_ci AS batches,
+    $systemInventoryParts[] = "SELECT " . $inventoryText("'Laboratory'") . " AS source,
+        " . $inventoryText("CONCAT('LAB-',l.id)") . " AS code,
+        " . $inventoryText("l.item_name") . " AS item_name,
+        " . $inventoryText("COALESCE(l.category,'Laboratory Consumable')") . " AS category,
+        " . $inventoryText("l.unit") . " AS unit,
+        CAST(NULL AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS supplier,
+        CAST(NULL AS DECIMAL(12,2)) AS buying_price, CAST(NULL AS DECIMAL(12,2)) AS selling_price,
+        l.quantity AS quantity, l.reorder_level AS reorder_level,
+        " . $inventoryText("l.batch_no") . " AS batches,
         l.expiry_date AS expiry_date, 1 AS active
         FROM lab_inventory l WHERE l.status='active'";
 }
