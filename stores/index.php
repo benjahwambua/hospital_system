@@ -816,7 +816,7 @@ body{background:#f4f7fb;color:#24344d;font-family:Inter,Segoe UI,Arial,sans-seri
 @media(max-width:900px){.stores-wrap{padding:20px 16px 36px}.stores-wrap .hero{padding:27px 25px}.stores-wrap .panel-body{padding:16px}}
 @media(max-width:600px){.stores-wrap{padding:16px 11px 28px}.stores-wrap .hero{padding:24px 20px;border-radius:17px}.stores-wrap .panel-head{padding:14px 15px}.stores-wrap .panel-body{padding:14px}.stores-wrap .metric{padding:16px}}
 
-@media(max-width:900px){.stores-wrap{padding:0}}
+@media(max-width:900px){.stores-wrap{padding:20px 16px 36px}}
 </style>
 <?php include __DIR__.'/../includes/sidebar.php'; ?>
 <div class="stores-wrap"><section class="hero"><small>Inventory control</small><h1 class="h3 fw-bold mt-2 mb-2">Central Stores</h1><p class="mb-0">A single stock ledger for receipts, departmental requisitions and controlled issues.</p></section>
