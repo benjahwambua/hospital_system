@@ -779,6 +779,43 @@ body{background:#f3f6fb;color:#243247;font-family:Inter,Segoe UI,Arial,sans-seri
 .table th{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:#68768a;background:#f8fafc}
 .table td,.table th{vertical-align:middle}
 .pill{border-radius:20px;padding:5px 9px;background:#eaf4ff;color:#075b9d;font-size:11px;font-weight:800}
+
+/* Hospital Command Centre visual standard — presentation only. */
+body{background:#f4f7fb;color:#24344d;font-family:Inter,Segoe UI,Arial,sans-serif}
+.stores-wrap{width:100%;max-width:1550px;margin:0 auto;padding:26px 24px 48px}
+.stores-wrap .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#0b3d91 0%,#1261c9 55%,#13a8b8 100%);border:0;border-radius:22px;padding:34px 38px;margin-bottom:22px;box-shadow:0 16px 38px rgba(16,77,153,.18)}
+.stores-wrap .hero:before,.stores-wrap .hero:after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none}
+.stores-wrap .hero:before{width:240px;height:240px;right:-70px;top:-105px}
+.stores-wrap .hero:after{width:155px;height:155px;right:145px;bottom:-105px}
+.stores-wrap .hero>*{position:relative;z-index:1}
+.stores-wrap .hero small{font-size:11px;letter-spacing:2px;color:#c5eaff}
+.stores-wrap .hero h1{font-size:clamp(27px,2.2vw,34px);line-height:1.15;letter-spacing:-.6px}
+.stores-wrap .hero p{font-size:14px;color:rgba(255,255,255,.84)}
+.stores-wrap .panel,.stores-wrap .metric{background:#fff;border:1px solid #e7ebf2;border-radius:16px;box-shadow:0 4px 16px rgba(31,45,61,.045)}
+.stores-wrap .panel{margin-bottom:18px}
+.stores-wrap .panel-head{min-height:56px;padding:17px 20px;border-bottom:1px solid #edf0f5;color:#25324a;font-size:14px;font-weight:800}
+.stores-wrap .panel-body{padding:20px}
+.stores-wrap .metric{padding:19px 20px;transition:box-shadow .18s ease,transform .18s ease}
+.stores-wrap .metric:hover{transform:translateY(-2px);box-shadow:0 9px 22px rgba(31,45,61,.08)}
+.stores-wrap .metric strong{margin-top:5px;font-size:28px;line-height:1.2;color:#24344d}
+.stores-wrap .form-label{font-size:10px;letter-spacing:.7px;color:#667085}
+.stores-wrap .form-control,.stores-wrap .form-select{min-height:39px;border-color:#dfe6ef;border-radius:9px;font-size:13px;color:#344054;box-shadow:none}
+.stores-wrap .form-control:focus,.stores-wrap .form-select:focus{border-color:#6aa6e8;box-shadow:0 0 0 3px rgba(18,97,201,.1)}
+.stores-wrap .btn{border-radius:8px;font-weight:700}
+.stores-wrap .btn-primary{background:#1261c9;border-color:#1261c9}
+.stores-wrap .btn-primary:hover{background:#0b4fa9;border-color:#0b4fa9}
+.stores-wrap .pill{display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:5px 10px;background:#edf4ff;color:#1261c9;font-size:10px;font-weight:800;white-space:nowrap}
+.stores-wrap .table-responsive{border-radius:10px}
+.stores-wrap .table{margin-bottom:0;color:#344054;font-size:12px}
+.stores-wrap .table th{padding:11px 10px;background:#f7f9fc;border-bottom:1px solid #e8edf4;color:#667085;font-size:9px;letter-spacing:.65px;white-space:nowrap}
+.stores-wrap .table td{padding:10px; border-color:#edf0f5}
+.stores-wrap .table tbody tr:hover{background:#f8fbff}
+.stores-wrap #systemInventoryTable{min-width:1120px}
+.stores-wrap #systemInventorySearch{min-width:240px}
+.stores-wrap .alert{border-radius:11px}
+@media(max-width:900px){.stores-wrap{padding:20px 16px 36px}.stores-wrap .hero{padding:27px 25px}.stores-wrap .panel-body{padding:16px}}
+@media(max-width:600px){.stores-wrap{padding:16px 11px 28px}.stores-wrap .hero{padding:24px 20px;border-radius:17px}.stores-wrap .panel-head{padding:14px 15px}.stores-wrap .panel-body{padding:14px}.stores-wrap .metric{padding:16px}}
+
 @media(max-width:900px){.stores-wrap{padding:0}}
 </style>
 <?php include __DIR__.'/../includes/sidebar.php'; ?>
