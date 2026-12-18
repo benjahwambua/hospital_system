@@ -186,6 +186,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $s->bind_param('isiiii', $userId, $completionNotes, $taskId, $admissionId, $userId, $approveFlag);
                 if ($s->execute() && $s->affected_rows === 1) {
                     if (function_exists('audit')) audit('nursing_task_completed', "admission_id={$admissionId},task_id={$taskId}");
+                    $closeAlerts = $conn->prepare("UPDATE nursing_notifications SET read_at=COALESCE(read_at,NOW()) WHERE related_record_id=? AND recipient_user_id=? AND event_type IN ('TaskAssigned','TaskOverdue')");
+                    if ($closeAlerts) { $closeAlerts->bind_param('ii', $taskId, $userId); $closeAlerts->execute(); $closeAlerts->close(); }
                     $message = '<div class="alert alert-success">Nursing task marked complete.</div>';
                 } else $message = '<div class="alert alert-warning">Task was not updated; it may already be completed or no longer active.</div>';
                 $s->close();
