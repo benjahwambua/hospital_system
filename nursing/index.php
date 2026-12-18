@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/session.php';
 require_login();
 require_once __DIR__ . '/../includes/auth.php';
 require_module_access($conn, 'nursing', 'view');
+require_once __DIR__ . '/../helpers/nursing_notifications.php';
 
 $canCreate = can_module_action($conn, 'nursing', 'create');
 $canApprove = can_module_action($conn, 'nursing', 'approve');
@@ -16,7 +17,7 @@ if ($staffResult) while ($staffRow = $staffResult->fetch_assoc()) $nursingStaff[
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $postedAction = (string)($_POST['action'] ?? '');
-    $permissionDenied = in_array($postedAction, ['care_plan_review','shift_handover_ack'], true) ? !$canApprove : !$canCreate;
+    $permissionDenied = $postedAction === 'notification_read' ? false : (in_array($postedAction, ['care_plan_review','shift_handover_ack'], true) ? !$canApprove : !$canCreate);
     if ($permissionDenied) {
         $message = '<div class="alert alert-danger">You do not have permission to perform this nursing action.</div>';
     } elseif (!hash_equals($csrf, (string)($_POST['csrf_token'] ?? ''))) {
@@ -36,7 +37,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $check->close();
         } else $admission = null;
 
-        if (!$admission) {
+        if ($action === 'notification_read') {
+            $notificationId = (int)($_POST['notification_id'] ?? 0);
+            $read = $conn->prepare('UPDATE nursing_notifications SET read_at=NOW() WHERE id=? AND recipient_user_id=? AND read_at IS NULL');
+            if ($read) { $read->bind_param('ii', $notificationId, $userId); $read->execute(); $read->close(); }
+            header('Location: index.php' . ($admissionId > 0 ? '?admission_id=' . $admissionId : ''));
+            exit;
+        } elseif (!$admission) {
             $message = '<div class="alert alert-danger">Active inpatient admission not found.</div>';
         } elseif ($action === 'shift_handover_create') {
             $outgoingShift = trim((string)($_POST['outgoing_shift'] ?? ''));
@@ -60,11 +67,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'shift_handover_ack') {
             $handoverId = (int)($_POST['handover_id'] ?? 0);
             $ackNotes = trim((string)($_POST['acknowledgement_notes'] ?? ''));
+            $handoverOwner = 0;
+            $ownerQuery = $conn->prepare("SELECT handed_over_by FROM nursing_shift_handovers WHERE id=? AND admission_id=? AND status='Pending' LIMIT 1");
+            if ($ownerQuery) { $ownerQuery->bind_param('ii', $handoverId, $admissionId); $ownerQuery->execute(); $ownerRow=$ownerQuery->get_result()->fetch_assoc(); $handoverOwner=(int)($ownerRow['handed_over_by']??0); $ownerQuery->close(); }
             $s = $conn->prepare("UPDATE nursing_shift_handovers SET status='Acknowledged',acknowledged_by=?,acknowledged_at=NOW(),acknowledgement_notes=? WHERE id=? AND admission_id=? AND status='Pending' AND handed_over_by<>?");
             if ($s) {
                 $s->bind_param('isiii', $userId, $ackNotes, $handoverId, $admissionId, $userId);
                 if ($s->execute() && $s->affected_rows === 1) {
                     if (function_exists('audit')) audit('nursing_shift_handover_acknowledged', "admission_id={$admissionId},handover_id={$handoverId}");
+                    if ($handoverOwner > 0) hms_nursing_notify($conn, $handoverOwner, 'nursing_handover_acknowledged:' . $handoverId, 'HandoverAcknowledged', 'Shift handover acknowledged', 'Your recorded nursing shift handover has been acknowledged. Open Nursing Station to review the acknowledgement.', $admissionId, $handoverId);
                     $message = '<div class="alert alert-success">Shift handover acknowledged.</div>';
                 } else $message = '<div class="alert alert-warning">Handover was not acknowledged. It may already be closed or must be acknowledged by a different user.</div>';
                 $s->close();
@@ -148,6 +159,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $s->bind_param('iissssii', $admissionId, $admission['patient_id'], $title, $details, $priority, $dueAt, $assignedTo, $userId);
                     if ($s->execute()) {
                         if (function_exists('audit')) audit('nursing_task_created', "admission_id={$admissionId},task_id={$s->insert_id},priority={$priority}");
+                        $notificationRecipient = $assignedTo > 0 ? $assignedTo : $userId;
+                        if ($notificationRecipient !== $userId) hms_nursing_notify($conn, $notificationRecipient, 'nursing_task_assigned:' . $s->insert_id, 'TaskAssigned', 'New nursing task assigned', 'A nursing task has been assigned to you. Open Nursing Station to review the task.', $admissionId, (int)$s->insert_id);
                         $message = '<div class="alert alert-success">Nursing task assigned to the inpatient record.</div>';
                     } else $message = '<div class="alert alert-danger">Unable to create nursing task.</div>';
                     $s->close();
@@ -221,6 +234,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+hms_nursing_generate_overdue_notifications($conn);
+$notificationRows = [];
+$notificationCount = 0;
+$notificationQuery = $conn->prepare('SELECT id,event_type,title,message,admission_id,related_record_id,created_at,read_at FROM nursing_notifications WHERE recipient_user_id=? ORDER BY read_at IS NULL DESC,created_at DESC LIMIT 12');
+if ($notificationQuery) { $currentUserId=(int)($_SESSION['user_id']??0); $notificationQuery->bind_param('i',$currentUserId); if($notificationQuery->execute()){ $nr=$notificationQuery->get_result(); while($nrow=$nr->fetch_assoc()) $notificationRows[]=$nrow; } $notificationQuery->close(); }
+$notificationCount = count(array_filter($notificationRows, static function($nrow){ return empty($nrow['read_at']); }));
+
 $admissions = $conn->query("SELECT a.id,a.patient_id,a.ward_name,a.bed_number,a.admit_date,a.attending_doctor,
                                    p.full_name,p.patient_number
                             FROM admissions a JOIN patients p ON p.id=a.patient_id
@@ -248,6 +268,11 @@ include __DIR__ . '/../includes/sidebar.php';
 <div class="nursing-page"><div class="nursing-shell">
   <div class="nursing-hero"><div><div class="nursing-kicker">Inpatient Care · Nursing</div><h1>Nursing Station</h1><p>Record bedside observations, nursing notes, care plans and shift handovers against the active inpatient admission.</p></div><div><span class="badge badge-light p-2"><?= $admissions ? $admissions->num_rows : 0 ?> active inpatients</span></div></div>
   <?=$message?>
+  <div class="n-card"><div class="n-head"><strong>My Nursing Alerts</strong><span class="badge-soft"><?= (int)$notificationCount ?> unread</span></div><div class="n-body">
+    <?php if ($notificationRows): ?><div class="table-responsive"><table class="n-table"><thead><tr><th>Alert</th><th>Received</th><th>Status</th><th>Action</th></tr></thead><tbody>
+      <?php foreach($notificationRows as $notice): ?><tr><td><strong><?=htmlspecialchars($notice['title'])?></strong><div><?=htmlspecialchars($notice['message'])?></div><?php if(!empty($notice['admission_id'])): ?><a href="index.php?admission_id=<?=(int)$notice['admission_id']?>">Open Nursing record</a><?php endif; ?></td><td><?=htmlspecialchars($notice['created_at'])?></td><td><?=empty($notice['read_at'])?'<span class="badge badge-warning">Unread</span>':'<span class="badge-soft">Read</span>'?></td><td><?php if(empty($notice['read_at'])): ?><form method="post"><input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrf)?>"><input type="hidden" name="action" value="notification_read"><input type="hidden" name="notification_id" value="<?=(int)$notice['id']?>"><input type="hidden" name="admission_id" value="<?=(int)($_GET['admission_id']??0)?>"><button class="btn btn-sm btn-outline-primary">Mark read</button></form><?php endif; ?></td></tr><?php endforeach; ?>
+    </tbody></table></div><?php else: ?><div class="text-muted">No Nursing alerts yet.</div><?php endif; ?>
+  </div></div>
   <div class="nursing-grid">
     <div>
       <div class="n-card"><div class="n-head"><strong>Active Inpatients</strong><span class="badge-soft">Select patient</span></div><div class="n-body"><div class="patient-list">
