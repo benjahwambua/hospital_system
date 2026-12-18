@@ -20,9 +20,9 @@ function hms_nursing_notify(mysqli $conn, int $recipientId, string $eventKey, st
  */
 function hms_nursing_generate_overdue_notifications(mysqli $conn): void
 {
-    $result = $conn->query("SELECT id,admission_id,COALESCE(assigned_to,created_by) AS recipient_id
-                            FROM nursing_tasks
-                            WHERE status IN ('Open','In Progress') AND due_at IS NOT NULL AND due_at < NOW()
+    $result = $conn->query("SELECT t.id,t.admission_id,COALESCE(t.assigned_to,t.created_by) AS recipient_id
+                            FROM nursing_tasks t JOIN admissions a ON a.id=t.admission_id AND a.status='Admitted'
+                            WHERE t.status IN ('Open','In Progress') AND t.due_at IS NOT NULL AND t.due_at < NOW()
                             AND COALESCE(assigned_to,created_by) IS NOT NULL
                             ORDER BY due_at ASC LIMIT 200");
     if (!$result) return;
